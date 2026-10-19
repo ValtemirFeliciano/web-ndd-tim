@@ -119,7 +119,7 @@ function aliasesPadrao(): AliasColuna[] {
  * Escolhido no teste de 14/10 (8 PPIs + 4 PPIs x 2 execuções): menos erros de valor que o anterior
  * (5 x 15 sem contar IDs). Os exemplos são FICTÍCIOS de propósito: IDs reais em exemplo eram copiados
  * pela IA para a resposta (os dois IDs de exemplo do prompt antigo). Detalhes: teste_prompt_gemini\README.md.
- * O prompt anterior está em backup_prompt_v1_2026-10-14/mapping.ts.
+ * O prompt anterior está em backups/backup_prompt_v1_2026-10-14/mapping.ts.
  */
 export const MARCADOR_PROMPT_BTS_COMPLETO = "MÉTODO ANTI-ALUCINAÇÃO (CITAÇÃO OBRIGATÓRIA)";
 

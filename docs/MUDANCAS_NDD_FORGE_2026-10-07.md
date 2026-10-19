@@ -126,11 +126,11 @@ Os arquivos já tinham alterações suas **sem commit**, então os backups são 
 
 | Para desfazer | Copie de volta |
 |---|---|
-| Só a regra de endereço (item 5) | `backup_endereco_2026-10-07\src\lib\mapping.ts` → `src\lib\` |
-| O modo SCHEMA e a regra de endereço (itens 4 e 5) | `backup_schema_switch_2026-10-07\src\…` (6 arquivos) → `src\` |
-| Tudo de hoje (itens 1 a 5) | primeiro o passo acima; depois `backup_prompt_2026-10-07\src\lib\gemini.ts` e `mapping.ts` → `src\lib\` |
+| Só a regra de endereço (item 5) | `backups/backup_endereco_2026-10-07\src\lib\mapping.ts` → `src\lib\` |
+| O modo SCHEMA e a regra de endereço (itens 4 e 5) | `backups/backup_schema_switch_2026-10-07\src\…` (6 arquivos) → `src\` |
+| Tudo de hoje (itens 1 a 5) | primeiro o passo acima; depois `backups/backup_prompt_2026-10-07\src\lib\gemini.ts` e `mapping.ts` → `src\lib\` |
 
-O detalhamento original dos itens 1–3 também está em `MUDANCAS_PROMPT_2026-10-07.md`.
+O detalhamento original dos itens 1–3 também está em `docs/MUDANCAS_PROMPT_2026-10-07.md`.
 
 ## Pasta de teste
 

@@ -16,7 +16,7 @@ Nenhum outro arquivo ou comportamento foi alterado. Nada foi commitado nem publi
 
 O projeto já tinha alterações suas **sem commit** nesses dois arquivos, então o backup é do estado de hoje (antes das minhas mudanças), não do último commit:
 
-`backup_prompt_2026-10-07\src\lib\gemini.ts` e `backup_prompt_2026-10-07\src\lib\mapping.ts`
+`backups/backup_prompt_2026-10-07\src\lib\gemini.ts` e `backups/backup_prompt_2026-10-07\src\lib\mapping.ts`
 
 Para desfazer, copie os dois de volta para `src\lib\`.
 

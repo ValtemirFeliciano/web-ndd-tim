@@ -62,4 +62,4 @@ Diferenças em relação ao v1 testado:
 | Novo | 4 e 8 |
 | Novo, coordenadas | 0 |
 
-Detalhes em `Downloads\teste_prompt_gemini\README.md`. Backup dos arquivos anteriores: `backup_prompt_v1_2026-10-14\`.
+Detalhes em `Downloads\teste_prompt_gemini\README.md`. Backup dos arquivos anteriores: `backups/backup_prompt_v1_2026-10-14\`.
