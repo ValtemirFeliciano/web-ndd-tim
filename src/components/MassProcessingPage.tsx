@@ -44,7 +44,8 @@ import {
   type ArquivoSalvar,
 } from "../lib/fileSystem";
 import { usePastaPadrao } from "../hooks/usePastaPadrao";
-import { extrairDoPdf, validarDados } from "../lib/gemini";
+import { validarDados } from "../lib/gemini";
+import { extrairArquivoPpiHibrido } from "../lib/dwg";
 import { montarSchemaResposta } from "../lib/mapping";
 import { gerarNddPreenchido, baixarBlob } from "../lib/excel";
 import { formatarBytes } from "./UploadZones";
@@ -193,7 +194,8 @@ export default function MassProcessingPage({
     const lista: ItemLote[] = [];
     for (let i = 0; i < files.length; i++) {
       const f = files[i];
-      if (f.name.toLowerCase().endsWith(".pdf")) {
+      const lower = f.name.toLowerCase();
+      if (lower.endsWith(".pdf") || lower.endsWith(".dwg")) {
         const rel = (f as any).webkitRelativePath || f.name;
         lista.push({
           id: `${rel}_${f.size}_${f.lastModified}`,
@@ -306,10 +308,11 @@ export default function MassProcessingPage({
 
           const iaNome = provedor === "qwen" ? `QwenCloud (${qwenModelo})` : `Gemini (${modelo})`;
           log("info", `[${idx + 1}/${fila.length}] Enviando requisição para ${iaNome}…`);
-          const resultado = await extrairDoPdf(
+          const resultado = await extrairArquivoPpiHibrido(
             chaveLimpa,
             modelo,
             { nome: item.nome, tamanho: item.tamanho, mime, base64 },
+            tipoProjeto,
             promptFinal,
             cfg.aliasesColunas ?? [],
             log,
@@ -431,10 +434,11 @@ export default function MassProcessingPage({
     try {
       log("info", `Re-extraindo arquivo "${item.nome}"…`);
       const { base64, mime } = await lerArquivoComoBase64(item.file);
-      const resultado = await extrairDoPdf(
+      const resultado = await extrairArquivoPpiHibrido(
         chaveLimpa,
         modelo,
         { nome: item.nome, tamanho: item.tamanho, mime, base64 },
+        tipoProjeto,
         promptFinal,
         cfg.aliasesColunas ?? [],
         log,

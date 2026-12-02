@@ -6,7 +6,8 @@ import ExtractionPanel from "./components/ExtractionPanel";
 import DebugConsole from "./components/DebugConsole";
 import ConfigPage from "./components/ConfigPage";
 import MassProcessingPage from "./components/MassProcessingPage";
-import { extrairDoPdf, listarModelos, testarConexao, validarDados, MODELOS_PADRAO } from "./lib/gemini";
+import { listarModelos, testarConexao, validarDados, MODELOS_PADRAO } from "./lib/gemini";
+import { extrairArquivoPpiHibrido, ehArquivoDwg } from "./lib/dwg";
 import { gerarNddPreenchido, baixarBlob } from "./lib/excel";
 import { carregarConfig, salvarConfig, montarPromptFinal, montarSchemaResposta, INSTRUCOES_BTS, INSTRUCOES_COLLO } from "./lib/mapping";
 import { usePastaPadrao } from "./hooks/usePastaPadrao";
@@ -217,14 +218,15 @@ export default function App() {
 
   const aoEscolherPpi = (f: File): string | null => {
     const pdf = f.type === "application/pdf" || /\.pdf$/i.test(f.name);
+    const dwg = /\.dwg$/i.test(f.name);
     const img = /^image\/(png|jpe?g)$/.test(f.type);
-    if (!pdf && !img) return `Formato inválido ("${f.type || "desconhecido"}"). Envie o PPI em PDF, PNG ou JPG.`;
-    if (f.size > 18 * 1024 * 1024) return `Arquivo com ${formatarBytes(f.size)} — o limite é 18 MB para envio direto à API.`;
+    if (!pdf && !dwg && !img) return `Formato inválido ("${f.type || "desconhecido"}"). Envie o PPI em PDF, DWG, PNG ou JPG.`;
+    if (f.size > 18 * 1024 * 1024) return `Arquivo com ${formatarBytes(f.size)} — o limite é 18 MB.`;
     const reader = new FileReader();
     reader.onload = () => {
       const dataUrl = String(reader.result ?? "");
       const base64 = dataUrl.includes(",") ? dataUrl.split(",")[1] : dataUrl;
-      const mime = pdf ? "application/pdf" : f.type;
+      const mime = dwg ? "application/acad" : pdf ? "application/pdf" : f.type;
       setPpi({ nome: f.name, tamanho: f.size, mime, base64 });
       log("ok", `PPI carregado: ${f.name} (${formatarBytes(f.size)}, ${mime}, base64 ≈ ${formatarBytes(base64.length)}).`);
     };
@@ -252,13 +254,14 @@ export default function App() {
     const chaveGeminiOk = apiKey.trim().length > 0;
     const chaveQwenOk = qwenApiKey.trim().length > 0;
 
-    if (!chaveGeminiOk && !chaveQwenOk) {
-      setTeste({ status: "erro", msg: "Configure uma chave de API (Gemini ou QwenCloud) no botão 'Configurar API' (topo da página)." });
-      log("error", "Execução bloqueada: nenhuma chave de API configurada.");
+    if (!ppi) {
+      log("error", "Execução bloqueada: selecione o PDF ou DWG do PPI primeiro (passo 01).");
       return;
     }
-    if (!ppi) {
-      log("error", "Execução bloqueada: selecione o PDF do PPI primeiro (passo 01).");
+    const ppiEhDwg = ehArquivoDwg(ppi);
+    if (!ppiEhDwg && !chaveGeminiOk && !chaveQwenOk) {
+      setTeste({ status: "erro", msg: "Configure uma chave de API (Gemini ou QwenCloud) no botão 'Configurar API' (topo da página)." });
+      log("error", "Execução bloqueada: nenhuma chave de API configurada.");
       return;
     }
 
@@ -293,7 +296,7 @@ export default function App() {
       marcarStep("gemini", "running");
       setFase("A IA está lendo o PPI (pode levar ~30s)…");
       log("info", `Prompt da configuração aplicado: ${promptFinal.length} chars · ${cfg.mapeamento.length} regra(s) no mapa · ${cfg.aliasesColunas.length} alias(es) de colunas · tabela de equipamentos a partir da linha ${cfg.linhaInicialEq}.`);
-      const r = await extrairDoPdf(apiKey.trim(), modelo, ppi, promptFinal, cfg.aliasesColunas, log, {
+      const r = await extrairArquivoPpiHibrido(apiKey.trim(), modelo, ppi, cfg.tipoProjeto ?? "bts", promptFinal, cfg.aliasesColunas, log, {
         provedor,
         qwenApiKey: qwenApiKey.trim(),
         qwenModelo,

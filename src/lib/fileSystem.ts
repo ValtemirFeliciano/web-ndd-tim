@@ -36,7 +36,8 @@ export async function selecionarPastaEntrada(recursivo = true): Promise<ArquivoL
   async function varrerDiretorio(handle: any, caminhoPai: string) {
     for await (const entry of handle.values()) {
       if (entry.kind === "file") {
-        if (entry.name.toLowerCase().endsWith(".pdf")) {
+        const lower = entry.name.toLowerCase();
+        if (lower.endsWith(".pdf") || lower.endsWith(".dwg")) {
           const file: File = await entry.getFile();
           const rel = caminhoPai ? `${caminhoPai}/${entry.name}` : entry.name;
           lista.push({

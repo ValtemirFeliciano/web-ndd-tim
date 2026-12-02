@@ -129,8 +129,8 @@ export default function UploadZones(props: Props) {
     <div className="min-w-0 grid gap-4 overflow-hidden">
       <ZonaDrop
         titulo="01 · Relatório PPI"
-        descricao="PDF do projeto executivo · máx 18 MB"
-        aceite="application/pdf,.pdf,image/png,image/jpeg"
+        descricao="PDF ou DWG do projeto executivo · máx 18 MB"
+        aceite="application/pdf,.pdf,.dwg,image/png,image/jpeg"
         obrigatorio
         icone="pdf"
         arquivo={props.ppi ? { nome: props.ppi.nome, tamanho: props.ppi.tamanho } : null}
