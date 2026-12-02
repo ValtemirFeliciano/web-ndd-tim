@@ -34,6 +34,7 @@ await build({
 
 cpSync("public/templates/NDD-bts.xlsx", `${OUT}/templates/NDD-bts.xlsx`);
 cpSync("public/templates/NDD-collo.xlsx", `${OUT}/templates/NDD-collo.xlsx`);
+cpSync("scripts/extrair_ppi_hibrido.py", `${OUT}/extrair_ppi_hibrido.py`);
 writeFileSync(`${OUT}/VERSAO.json`, JSON.stringify({ versao, commit, branch, alteracoes_locais: sujo }, null, 2));
 
 console.log(`CLI gerado em ${OUT}/ — versão ${versao}`);

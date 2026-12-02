@@ -131,19 +131,19 @@ MÉTODO ANTI-ALUCINAÇÃO (CITAÇÃO OBRIGATÓRIA):
 Para cada grupo de informações, primeiro copie a linha literal do documento no campo de citação correspondente; os valores extraídos devem derivar exclusivamente dessa citação:
 1. "trecho_citado_localizacao" (Página 1): copie a linha literal completa de endereço e coordenadas impressa no carimbo do PDF.
 2. "trecho_citado_base" (Página 2): copie a linha literal da legenda na Planta Civil/Radier que comprova a base de concreto a implantar.
-3. "trecho_citado_do_pdf" (Página 3): para CADA equipamento, copie a linha literal completa da tabela de carregamento. Se a linha não existir na tabela, NÃO crie o equipamento.
+3. "trecho_citado_do_pdf" (Página 3): para CADA equipamento, copie a linha literal completa da tabela de carregamento começando OBRIGATORIAMENTE pelo número da 1ª coluna (ALTURA), mantendo as dimensões unidas por "x" na 5ª coluna, no formato "ALTURA | SETOR | TIPO | MODELO | COMP x LARG x PROF | AZIMUTE | QUANT. | AEV | CA | AEV_CA". NUNCA omita a altura inicial na citação. Se a linha não existir na tabela, NÃO crie o equipamento.
 
 REGRAS DE EXTRAÇÃO DE CAMPOS:
 
 1. CARIMBO DO SITE ("SITE:"):
    - O campo "SITE:" traz dois códigos: o da detentora (Winity) e o da operadora (TIM). Eles podem vir em duas linhas (1ª = detentora, 2ª = operadora) ou numa linha só, um seguido do outro (ex: "XXXXX000_A_SN-XXXXX0").
-   - "site_id_detentor": SOMENTE o código da detentora/Winity: 5 letras + 3 dígitos, mais a letra do candidato quando houver (ex: XXXXX000_A).
-   - "site_id_cliente": SOMENTE o código da operadora (ex: SN-XXXXX0).
-   - Nunca coloque os dois códigos no mesmo campo. Copie letra por letra (não confunda O com 0, I com 1, S com 5).
+   - "site_id_detentor": SOMENTE o código da detentora/Winity: 5 letras + 3 dígitos numéricos, mais a letra do candidato quando houver (ex: XXXXX000_A). Os 3 caracteres antes do "_" são SEMPRE dígitos de 0 a 9 (NUNCA use a letra "O" nesse bloco numérico; se parecer "O", é o número "0").
+   - "site_id_cliente": SOMENTE o código da operadora: prefixo ("SN-", "4G-" ou "SZ-") + 5 letras maiúsculas + 1 dígito numérico no final (ex: SN-XXXXX0). As 5 posições após o hífen são SEMPRE letras maiúsculas (use "I" e NUNCA "1" ou "l"), e o último caractere é SEMPRE um dígito de 0 a 9 (use "5" ou "8" e NUNCA "S" ou "B").
+   - Nunca coloque os dois códigos no mesmo campo.
 
 2. LOCALIZAÇÃO E ENDEREÇO (Carimbo):
    - "endereco": extraia APENAS o logradouro (rua, avenida ou rodovia). Em rodovias, o quilômetro e complemento fazem parte obrigatória do logradouro (ex: "BR-000 Km 000+000"). NUNCA corte o Km e NUNCA repita o bairro, cidade ou CEP neste campo.
-   - "bairro": extraia EXCLUSIVAMENTE o nome do bairro ou localidade (ex: "Vila Exemplo" ou "Zona Rural"). REGRA CRÍTICA: NUNCA aglutine nem coloque o nome do município/cidade dentro do campo bairro (se o carimbo estiver "VILA EXEMPLO - CIDADE EXEMPLO", o bairro é APENAS "Vila Exemplo").
+   - "bairro": extraia EXCLUSIVAMENTE o nome do bairro ou localidade (ex: "Vila Exemplo" ou "Zona Rural"), preservando acentos exatos (ex: "Bálsamo", "Três Barras"). REGRA CRÍTICA: NUNCA aglutine nem coloque o nome do município/cidade dentro do campo bairro (se o carimbo estiver "VILA EXEMPLO - CIDADE EXEMPLO", o bairro é APENAS "Vila Exemplo"). Se não houver bairro antes da cidade, deixe "".
    - "cidade": nome do município (ex: "Cidade Exemplo").
    - "uf": sigla do estado com 2 letras (ex: "MS").
    - "cep": formato 00000-000.
@@ -158,15 +158,28 @@ REGRAS DE EXTRAÇÃO DE CAMPOS:
    - Se não houver base a implantar na legenda civil, deixe "nx_base": "", "di_base": "" e "trecho_citado_base": "".
 
 5. TABELA DE EQUIPAMENTOS (Página 3 - "CARREGAMENTO ANTENAS TIM A INSTALAR"):
-   - Extraia exatamente um objeto por linha real da tabela.
+   - Extraia exatamente um objeto por linha real da tabela, na mesma ordem, sem pular nem agrupar linhas. Ignore a linha final de TOTAL.
    - "tipo_equipamento": texto literal da coluna TIPO (RF, RRU, MW, ODU, GPS, MODULO). NUNCA troque RRU por MODULO e NUNCA troque ODU por MW.
-   - "modelo": modelo exato impresso na célula.
-   - "qtde": quantidade numérica sem zero à esquerda ("01" -> "1", "04" -> "4").
+     * REGRA CRÍTICA "MÓDULO AREA": quando a coluna TIPO trouxer "RRU" e a coluna MODELO trouxer "MÓDULO AREA", extraia OBRIGATORIAMENTE "tipo_equipamento": "RRU" e "modelo": "MÓDULO AREA". NUNCA mude o tipo para "MODULO" e NUNCA corte a palavra "MÓDULO" do campo modelo!
+   - "modelo": código do modelo impresso na coluna MODELO. Como muitos PDFs são escaneados, aplique este DESEMPATE ÓPTICO (ANTI-ERRO DE OCR):
+     * Antenas RF família "ODI-065R...":
+       - Começa SEMPRE com as 3 letras "ODI-" (O-D-I, NUNCA "0DI", "OD1", "001" ou "ODII").
+       - Após "065R" vem "15M18JJ02" ou "17M18JJ" (sempre dois dígitos "15" ou "17" antes do "M", dois dígitos "18" após o "M" e DUAS letras "JJ" repetidas — NUNCA omita o segundo "J" escrevendo "18J-Q-13", NUNCA omita o "7" ou troque por "T", e NUNCA troque "8" por "B").
+       - O sufixo final é "-GQ V1" (com a letra Q, NUNCA "-G0 V1", "-GO V1" ou "-QQ V1") ou "-Q-13" (portanto o modelo completo é "ODI-065R15M18JJ02-GQ V1", "ODI-065R17M18JJ-GQ V1" ou "ODI-065R17M18JJ-Q-13").
+     * Antenas MW família "MA...":
+       - Formato "MA" + 2 DÍGITOS NUMÉRICOS + "U" + sufixo (ex: "MA03U13", "MA06U13", "MA06U7W", "MA09U6W").
+       - Os 2 caracteres após "MA" são SEMPRE dígitos ("03", "06" ou "09" — NUNCA use letra O ou D como "MAO6" ou "MAD6").
+       - O sufixo "U13" NÃO tem vírgula nem ponto (NUNCA escreva "MA06U1,3" ou "MA06U1.3").
+     * RRU: "ARPB" (termina com a letra B, NUNCA "ARP8"), "ARHA" ou "MÓDULO AREA".
+     * ODU: "SR2D" (termina com a letra D, NUNCA "SR20"). Se a célula MODELO da ODU estiver em branco no PDF, deixe "".
+     * GPS: apenas "AYGE" (NUNCA adicione textos de desenhos laterais como "- SETOR 02").
+   - "qtde": quantidade numérica sem zero à esquerda ("01" -> "1", "02" -> "2", "04" -> "4"). Confira pelo AEV: aev_sem_ca = área_de_1_unidade × qtde.
    - "azimute": número antes do "°" para antenas direcionais. Para equipamentos sem azimute (RRU, ODU, GPS, Módulo), use OBRIGATORIAMENTE "-".
-   - "comprimento", "largura" e "profundidade":
-     * Equipamentos com 3 dimensões (ex: "1400 x 320 x 145", "440 x 400 x 120"): preencha cada respectivo campo.
-     * REGRA CRÍTICA PARA EQUIPAMENTOS COM 2 DIMENSÕES (ex: GPS AYGE "146 x 78" ou "78 x 146"): preencha "comprimento" e "largura", deixando a "profundidade" OBRIGATORIAMENTE como "-". NUNCA duplique ou deduza uma terceira medida.
-     * Antenas MW com diâmetro único (ex: "600" ou "900"): grave o valor em "profundidade", mantendo "comprimento": "-" e "largura": "-".
+   - "comprimento", "largura" e "profundidade" (coluna DIMENSÕES em mm):
+     * Quando a célula DIMENSÕES tiver 3 números (ex: "2500 x 355 x 192", "2500 x 355 x 145", "1400 x 320 x 145", "441 x 402 x 145", "441 x 402 x 118", "151 x 151 x 84", "150 x 150 x 100"): preencha OBRIGATORIAMENTE comprimento, largura e profundidade com os 3 números respectivos!
+     * ATENÇÃO: Em antenas RF de "2500 x 355 x ...", a 3ª medida é a espessura da antena ("192" ou "145"). NUNCA confunda a 3ª medida com o número do azimute da coluna ao lado (ex: nunca leia "192" como "105" ou "295")!
+     * Somente quando a 3ª medida vier impressa literalmente como hífen "-" na tabela (formato "000 x 000 x -") ou houver apenas 2 números: preencha "comprimento" e "largura", deixando a "profundidade" OBRIGATORIAMENTE como "-". NUNCA duplique ou deduza uma terceira medida.
+     * Antenas MW com diâmetro único (ex: "600", "300" ou "900"): grave o valor em "profundidade", mantendo "comprimento": "-" e "largura": "-".
    - "rad_center": cota de instalação na torre (coluna ALTURA).
    - "aev_sem_ca": valor da coluna ÁREA DE EXPOSIÇÃO (m²).
    - "ca": valor da coluna ARRASTO.
@@ -243,7 +256,8 @@ export const INSTRUCOES_COLLO = `1. CARIMBO ("SITE:"):
         - "MODULO" -> extraia "MODULO" (apenas se a célula trouxer literalmente "MODULO")
         - "GPS" -> extraia "GPS"
         - "TMA" -> extraia "TMA"
-        - ATENÇÃO CRÍTICA: NUNCA troque "RRU" por "MODULO" e NUNCA troque "ODU" por "MW"! Copie fielmente o texto do cabeçalho "TIPO DE ANTENA".
+        - ATENÇÃO CRÍTICA: NUNCA troque "RRU" por "MODULO" e NUNCA troque "ODU" por "MW"! Copie fielmente o texto do cabeçalho "TIPO DE ANTENA". Quando a coluna TIPO trouxer "RRU" e a coluna MODELO trouxer "MÓDULO AREA", extraia "tipo_equipamento": "RRU" e "modelo": "MÓDULO AREA".
+      * A coluna "MODELO": aplique desempate óptico para OCR (família RF "ODI-065R15M18JJ02-GQ V1", "ODI-065R17M18JJ-GQ V1" ou "ODI-065R17M18JJ-Q-13" começa sempre com "ODI-" e tem "JJ"; família MW "MA03U13", "MA06U13", "MA06U7W", "MA09U6W" tem dígitos após "MA"; RRU "ARPB", "ARHA", "MÓDULO AREA"; ODU "SR2D"; GPS "AYGE").
       * A coluna "ALTURA": cota de instalação na torre (ex: "40,0000" ou "38,0000" ou "33,00") -> mapeie para "rad_center".
       * A coluna "QUANT.": extraia a quantidade exata indicada na célula (ex: "06" -> "6", "02" -> "2", "01" -> "1"). NUNCA ignore ou resuma a quantidade.
       * A coluna "AZIMUTE (N.V.)":
@@ -252,6 +266,7 @@ export const INSTRUCOES_COLLO = `1. CARIMBO ("SITE:"):
         - ATENÇÃO CRÍTICA (NÃO CONFUNDIR COM DIMENSÕES): Equipamentos como RRU, ODU, GPS e módulos NÃO possuem azimute e trazem hífen "-" na coluna AZIMUTE. NUNCA copie a terceira dimensão (profundidade de 120, 84 ou 100 de "440 x 400 x 120" ou "151 x 151 x 84") para o campo "azimute"! Se a célula tiver "-", use "-".
       * A coluna "DIMENSÕES (mm)":
         - Para equipamentos com 3 medidas (ex: "1400 x 320 x 145", "440 x 400 x 120", "151 x 151 x 84", "150 x 150 x 100", "710 x 400 x 192"): preencha comprimento, largura e profundidade com cada valor respectivo.
+        - Quando a 3ª medida vier impressa como "-" (formato "000 x 000 x -") ou houver apenas 2 números: preencha "comprimento" e "largura", deixando a "profundidade" OBRIGATORIAMENTE como "-".
         - Para antenas MW com diâmetro único (ex: "600", "900"): o diâmetro DEVE OBRIGATORIAMENTE ser gravado em "profundidade", mantendo "comprimento" e "largura" como "-".
      * Colunas ÁREA DE EXPOSIÇÃO e ARRASTO:
        - "ÁREA DE EXPOSIÇÃO (m²)" -> campo "aev_sem_ca" (ex: "0.852", "2.025", "0.605").
@@ -333,7 +348,7 @@ export function carregarConfig(): ConfigAutomacao {
     let instrucoesBts = typeof j.instrucoesBts === "string" && j.instrucoesBts.trim() ? j.instrucoesBts : "";
     // Prompt BTS antigo (só instruções, sem o formato da resposta) é trocado pelo prompt completo atual;
     // um prompt completo editado pelo usuário (tem o marcador) é mantido.
-    if (!instrucoesBts || !instrucoesBts.includes(MARCADOR_PROMPT_BTS_COMPLETO)) {
+    if (!instrucoesBts || !instrucoesBts.includes(MARCADOR_PROMPT_BTS_COMPLETO) || !instrucoesBts.includes("DESEMPATE ÓPTICO")) {
       instrucoesBts = INSTRUCOES_BTS;
     }
 

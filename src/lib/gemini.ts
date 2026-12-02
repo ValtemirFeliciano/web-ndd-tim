@@ -339,7 +339,7 @@ export function normalizarDados(bruto: any, log: Logger, aliases: AliasColuna[] 
 
   const sDim = (v: any) => {
     const str = s(v);
-    if (!str || str === "-") return "-";
+    if (!str || /^[-–—]+$/.test(str)) return "-";
     if (/[xX×*\/]/.test(str)) return str;
     const num = parseFloat(str.replace(",", "."));
     if (!isNaN(num)) {
@@ -352,7 +352,7 @@ export function normalizarDados(bruto: any, log: Logger, aliases: AliasColuna[] 
 
   const sVirgula = (v: any) => {
     const str = s(v);
-    if (!str || str === "-") return str || "-";
+    if (!str || /^[-–—]+$/.test(str)) return "-";
     return str.replace(".", ",");
   };
 
@@ -469,10 +469,14 @@ export function normalizarDados(bruto: any, log: Logger, aliases: AliasColuna[] 
       }
     }
 
-    // 2. Se largura ou profundidade continuarem vazias ("-"), varre todas as chaves procurando string composta:
+    // 2. Se largura ou profundidade continuarem vazias ("-"), varre chaves de dimensão procurando string composta:
     if (!eq.profundidade || eq.profundidade === "-" || !eq.largura || eq.largura === "-") {
       const todosCampos = { ...(e ?? {}), ...(eComAliases ?? {}) };
       for (const [k, v] of Object.entries(todosCampos)) {
+        const kSimples = simplificarChave(k);
+        if (["trechocitadodopdf", "trechooriginal", "trechocitado", "citacao", "quote", "textocitado", "modelo", "model", "tipoequipamento", "tipo", "azimute", "az"].includes(kSimples)) {
+          continue;
+        }
         if (typeof v === "string" && /[xX×*\/]/.test(v)) {
           const dec = decomporDimensoes(v);
           if (dec && (dec.comprimento || dec.profundidade)) {
@@ -853,48 +857,63 @@ export async function extrairDoPdf(
     throw new Error(`PDF tem ${(arquivo.tamanho / 1024 / 1024).toFixed(1)}MB — o limite para envio direto é ${LIMITE_INLINE_MB}MB. Reduza o arquivo (ex: comprima as imagens) e tente de novo.`);
   }
 
-  const payload = {
-    contents: [
-      {
-        parts: [{ text: prompt }, { inline_data: { mime_type: arquivo.mime, data: arquivo.base64 } }],
+  const suportaThinkingLevel = (modNorm: string) => /^gemini-[3-9]\./i.test(modNorm);
+
+  const arquivoEhTexto = arquivo.mime === "text/plain";
+  const parteArquivo = arquivoEhTexto
+    ? { text: `CONTEUDO TEXTUAL EXTRAIDO DO DOCUMENTO (${arquivo.nome}):\n\n${new TextDecoder().decode(Uint8Array.from(atob(arquivo.base64), (c) => c.charCodeAt(0)))}` }
+    : { inline_data: { mime_type: arquivo.mime, data: arquivo.base64 } };
+
+  const montarPayloadParaModelo = (modNorm: string) => {
+    const usarThinking = suportaThinkingLevel(modNorm);
+    return {
+      contents: [
+        {
+          parts: [{ text: prompt }, parteArquivo],
+        },
+      ],
+      // responseMimeType: o Gemini devolve JSON puro e válido (sem crases ```json nem texto em volta)
+      generationConfig: {
+        temperature: 0.1,
+        maxOutputTokens: usarThinking ? 16384 : 8192,
+        responseMimeType: "application/json",
+        // Thinking Mode LOW (Gemini 3+): reduz erros de leitura em tabelas escaneadas sem estourar latência
+        ...(usarThinking ? { thinkingConfig: { thinkingLevel: "LOW" } } : {}),
+        // responseSchema: campos fixos — o Gemini só devolve as chaves e tipos declarados
+        ...(opcoesFallback?.responseSchema ? { responseSchema: opcoesFallback.responseSchema } : {}),
       },
-    ],
-    // responseMimeType: o Gemini devolve JSON puro e válido (sem crases ```json nem texto em volta)
-    generationConfig: {
-      temperature: 0.1,
-      maxOutputTokens: 8192,
-      responseMimeType: "application/json",
-      // responseSchema: campos fixos — o Gemini só devolve as chaves e tipos declarados
-      ...(opcoesFallback?.responseSchema ? { responseSchema: opcoesFallback.responseSchema } : {}),
-    },
+    };
   };
+
+  let modeloAtual = normalizarNomeModelo(modelo);
+  const payloadInicial = montarPayloadParaModelo(modeloAtual);
   log("info", opcoesFallback?.responseSchema
-    ? "Modo de resposta: SCHEMA (campos fixos, citação antes do valor)."
-    : "Modo de resposta: LIVRE (JSON sem schema).");
+    ? `Modo de resposta: SCHEMA (campos fixos, citação antes do valor)${suportaThinkingLevel(modeloAtual) ? " · Thinking LOW" : ""}.`
+    : `Modo de resposta: LIVRE (JSON sem schema)${suportaThinkingLevel(modeloAtual) ? " · Thinking LOW" : ""}.`);
 
   const rawRequest = JSON.stringify(
-    { ...payload, contents: [{ parts: [{ text: prompt }, { inline_data: { mime_type: arquivo.mime, data: `«base64 omitido — ${(arquivo.base64.length / 1024).toFixed(0)}KB»` } }] }] },
+    { ...payloadInicial, contents: [{ parts: [{ text: prompt }, { inline_data: { mime_type: arquivo.mime, data: `«base64 omitido — ${(arquivo.base64.length / 1024).toFixed(0)}KB»` } }] }] },
     null,
     2
   );
   log("info", `Payload montado: prompt (${prompt.length} chars) + PDF em base64 (${(arquivo.base64.length / 1024).toFixed(0)}KB, mime ${arquivo.mime}).`);
 
-  let modeloAtual = normalizarNomeModelo(modelo);
   let corpo = "";
   let tentativasTotal = 0;
 
   const tentarComModelo = async (mod: string, isFallback: boolean): Promise<boolean> => {
     const modNorm = normalizarNomeModelo(mod);
+    const payloadModelo = montarPayloadParaModelo(modNorm);
     const url = `${BASE}/models/${encodeURIComponent(modNorm)}:generateContent?key=${encodeURIComponent(chaveLimpa)}`;
     for (let tentativa = 1; tentativa <= MAX_TENTATIVAS_503; tentativa++) {
       tentativasTotal++;
       log(
         "info",
         tentativa === 1
-          ? `POST → ${modNorm}${isFallback ? " (fallback ativo)" : ""} …`
+          ? `POST → ${modNorm}${isFallback ? " (fallback ativo)" : ""}${suportaThinkingLevel(modNorm) ? " [thinking=LOW]" : ""} …`
           : `Tentativa ${tentativa}/${MAX_TENTATIVAS_503} em ${modNorm} após 503 …`
       );
-      const r = await postGemini(url, payload, log);
+      const r = await postGemini(url, payloadModelo, log);
       if (r.status === 503) {
         if (tentativa < MAX_TENTATIVAS_503) {
           const espera = 3000 * tentativa;

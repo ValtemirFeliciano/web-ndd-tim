@@ -30,9 +30,10 @@
 (globalThis as any).localStorage = { getItem: () => null, setItem: () => {}, removeItem: () => {} };
 
 import { readFileSync, writeFileSync, existsSync, mkdirSync } from "node:fs";
+import { spawnSync } from "node:child_process";
 import { dirname, join, resolve, basename } from "node:path";
 import { fileURLToPath } from "node:url";
-import { extrairDoPdf, validarDados } from "../lib/gemini";
+import { extrairDoPdf, normalizarDados, validarDados } from "../lib/gemini";
 import { carregarConfig, montarPromptFinal, montarSchemaResposta } from "../lib/mapping";
 import { gerarNddPreenchido } from "../lib/excel";
 import type { ConfigAutomacao, TipoProjeto } from "../types";
@@ -64,6 +65,9 @@ async function main() {
   if (args.versao) responder({ ok: true, versao: VERSAO }, 0);
 
   const pdf = args.pdf ? resolve(args.pdf) : "";
+  const dwg = args.dwg ? resolve(args.dwg) : "";
+  const jsonEntrada = args["json-entrada"] ? resolve(args["json-entrada"]) : "";
+  const usarHibrido = args["sem-hibrido"] !== "true";
   const saida = args.saida ? resolve(args.saida) : "";
   const tipo: TipoProjeto = args.tipo === "collo" ? "collo" : "bts";
   const modelo = args.modelo || process.env.GEMINI_MODEL || MODELO_PADRAO;
@@ -71,9 +75,11 @@ async function main() {
   if (args.modo && args.modo !== "schema" && args.modo !== "livre") responder({ ok: false, etapa: "argumentos", erro: `--modo inválido: "${args.modo}" (use livre ou schema)` }, 1);
   const apiKey = (process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY || "").trim();
 
-  if (!pdf || !existsSync(pdf)) responder({ ok: false, etapa: "argumentos", erro: `PDF não encontrado: "${args.pdf ?? ""}" (use --pdf)` }, 1);
+  if (!jsonEntrada && !dwg && (!pdf || !existsSync(pdf))) responder({ ok: false, etapa: "argumentos", erro: `Informe --pdf, --dwg ou --json-entrada válido.` }, 1);
+  if (dwg && !existsSync(dwg)) responder({ ok: false, etapa: "argumentos", erro: `DWG não encontrado: "${args.dwg}"` }, 1);
+  if (jsonEntrada && !existsSync(jsonEntrada)) responder({ ok: false, etapa: "argumentos", erro: `JSON não encontrado: "${args["json-entrada"]}"` }, 1);
   if (!saida) responder({ ok: false, etapa: "argumentos", erro: "Pasta de saída não informada (use --saida)" }, 1);
-  if (!apiKey && !process.env.QWEN_API_KEY) responder({ ok: false, etapa: "argumentos", erro: "GEMINI_API_KEY não definida no ambiente" }, 1);
+  if (!jsonEntrada && !dwg && !apiKey && !process.env.QWEN_API_KEY) responder({ ok: false, etapa: "argumentos", erro: "GEMINI_API_KEY não definida no ambiente" }, 1);
 
   // Template: --template explícito, senão templates/NDD-{tipo}.xlsx ao lado deste .mjs
   const dirCli = dirname(fileURLToPath(import.meta.url));
@@ -84,7 +90,7 @@ async function main() {
     process.stderr.write(`[NDD Forge][${nivel}] ${msg}\n`);
     if (detalhe && nivel === "error") process.stderr.write(`${detalhe}\n`);
   };
-  log("info", `CLI versão ${VERSAO} | tipo=${tipo.toUpperCase()} | modo=${modo.toUpperCase()} | modelo=${modelo} | PDF=${basename(pdf)}`);
+  log("info", `CLI versão ${VERSAO} | tipo=${tipo.toUpperCase()} | modo=${modo.toUpperCase()} | modelo=${modelo} | ARQ=${basename(dwg || pdf || jsonEntrada)}`);
 
   // Mesma configuração que o app usa sem personalização (mapa de células, aliases, instruções BTS/COLLO)
   const cfg: ConfigAutomacao = { ...carregarConfig(), tipoProjeto: tipo, usarSchema: modo === "schema" };
@@ -97,22 +103,75 @@ async function main() {
     log("warn", `Prompt substituído pelo arquivo ${basename(arqPrompt)} (${prompt.length} chars) — modo de teste.`);
   }
 
-  // ---- 1. Extração (IA) ----
-  let resultado;
+  // ---- 1. Extração (JSON direto / Híbrido DWG+PyMuPDF / IA Visão) ----
+  let resultado: { dados: any; modeloUsado?: string; duracaoMs?: number };
   try {
-    const buf = readFileSync(pdf);
-    resultado = await extrairDoPdf(
-      apiKey, modelo,
-      { nome: basename(pdf), tamanho: buf.length, mime: "application/pdf", base64: buf.toString("base64") },
-      prompt, cfg.aliasesColunas ?? [], log,
-      {
-        provedor: "gemini",
-        qwenApiKey: process.env.QWEN_API_KEY,
-        qwenModelo: process.env.QWEN_MODEL,
-        fallbackAtivo: true,
-        responseSchema: cfg.usarSchema ? montarSchemaResposta(cfg) : undefined, // mesma regra do App.tsx
+    const inicioExtracao = Date.now();
+    if (jsonEntrada) {
+      const bruto = JSON.parse(readFileSync(jsonEntrada, "utf-8"));
+      resultado = { dados: normalizarDados(bruto, log, cfg.aliasesColunas ?? []), modeloUsado: "json-entrada", duracaoMs: Date.now() - inicioExtracao };
+    } else {
+      let hibridoRes: { ok?: boolean; modo?: string; completo?: boolean; dados?: any; texto_limpo?: string; motivo?: string } | null = null;
+      if (usarHibrido) {
+        const scriptPy = existsSync(join(dirCli, "extrair_ppi_hibrido.py"))
+          ? join(dirCli, "extrair_ppi_hibrido.py")
+          : join(dirCli, "..", "scripts", "extrair_ppi_hibrido.py");
+        if (existsSync(scriptPy)) {
+          const pyArgs = [scriptPy, "--tipo", tipo];
+          if (dwg) pyArgs.push("--dwg", dwg);
+          if (pdf && existsSync(pdf)) pyArgs.push("--pdf", pdf);
+          const proc = spawnSync("python", pyArgs, { encoding: "utf-8", maxBuffer: 20 * 1024 * 1024 });
+          const lastLine = (proc.stdout || "").trim().split(/\r?\n/).pop() || "";
+          if (proc.status === 0 && lastLine.startsWith("{")) {
+            try { hibridoRes = JSON.parse(lastLine); } catch { /* fallback para PDF */ }
+          }
+          if (hibridoRes?.ok) {
+            log("info", `[Híbrido] Modo ${hibridoRes.modo} (completo=${Boolean(hibridoRes.completo)})`);
+          } else if (hibridoRes?.motivo) {
+            log("info", `[Híbrido] Fallback para PDF Visão (${hibridoRes.modo}: ${hibridoRes.motivo})`);
+          }
+        }
       }
-    );
+
+      if (hibridoRes?.ok && hibridoRes.completo && hibridoRes.dados) {
+        resultado = {
+          dados: normalizarDados(hibridoRes.dados, log, cfg.aliasesColunas ?? []),
+          modeloUsado: hibridoRes.modo ?? "dwg_direto",
+          duracaoMs: Date.now() - inicioExtracao,
+        };
+      } else if (hibridoRes?.ok && hibridoRes.texto_limpo && (apiKey || process.env.QWEN_API_KEY)) {
+        const bufTxt = Buffer.from(hibridoRes.texto_limpo, "utf-8");
+        resultado = await extrairDoPdf(
+          apiKey, modelo,
+          { nome: basename(dwg || pdf), tamanho: bufTxt.length, mime: "text/plain", base64: bufTxt.toString("base64") },
+          prompt, cfg.aliasesColunas ?? [], log,
+          {
+            provedor: "gemini",
+            qwenApiKey: process.env.QWEN_API_KEY,
+            qwenModelo: process.env.QWEN_MODEL,
+            fallbackAtivo: true,
+            responseSchema: cfg.usarSchema ? montarSchemaResposta(cfg) : undefined,
+          }
+        );
+        resultado.modeloUsado = `${hibridoRes.modo}+${resultado.modeloUsado ?? modelo}`;
+      } else {
+        if (!pdf || !existsSync(pdf)) throw new Error("Extração DWG incompleta e nenhum --pdf disponível para fallback.");
+        if (!apiKey && !process.env.QWEN_API_KEY) throw new Error("GEMINI_API_KEY necessária para fallback em PDF/texto.");
+        const buf = readFileSync(pdf);
+        resultado = await extrairDoPdf(
+          apiKey, modelo,
+          { nome: basename(pdf), tamanho: buf.length, mime: "application/pdf", base64: buf.toString("base64") },
+          prompt, cfg.aliasesColunas ?? [], log,
+          {
+            provedor: "gemini",
+            qwenApiKey: process.env.QWEN_API_KEY,
+            qwenModelo: process.env.QWEN_MODEL,
+            fallbackAtivo: true,
+            responseSchema: cfg.usarSchema ? montarSchemaResposta(cfg) : undefined,
+          }
+        );
+      }
+    }
   } catch (e: any) {
     responder({ ok: false, etapa: "extracao", erro: String(e?.message ?? e) }, 2);
   }
