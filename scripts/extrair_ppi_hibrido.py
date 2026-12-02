@@ -213,13 +213,22 @@ def extract_carimbo_from_doc(doc) -> dict:
         if looks_like_addr and not is_boilerplate and "endereco" not in info:
             addr = re.sub(r"\s+", " ", t.replace("\n", " "))
             info["endereco_raw"] = addr
-            addr_clean = re.sub(r"[-,\s]*CEP[:\s]*\d{2}\.?\d{3}-?\d{3}", "", addr, flags=re.I).strip()
+            addr_clean = re.sub(r"[-,\s]*CEP[:\s]*\d{2}\.?\d{3}-?\d{3}", "", addr, flags=re.I).strip(" -")
             parts = [p.strip() for p in addr_clean.split(" - ") if p.strip()]
+            # Trata "... - CIDADE/UF" transformando o último elemento em ["CIDADE", "UF"]
+            if parts and re.search(r"/\s*[A-Z]{2}\s*$", parts[-1]):
+                m_cuf = re.match(r"^(.*?)\s*/\s*([A-Z]{2})\s*$", parts[-1])
+                if m_cuf and m_cuf.group(1).strip():
+                    parts = parts[:-1] + [m_cuf.group(1).strip(), m_cuf.group(2)]
             if len(parts) >= 4 and re.fullmatch(r"[A-Z]{2}", parts[-1]):
                 info["uf"] = parts[-1]
                 info["cidade"] = parts[-2]
                 info["bairro"] = parts[-3]
                 info["endereco"] = " - ".join(parts[:-3])
+            elif len(parts) == 3 and re.fullmatch(r"[A-Z]{2}", parts[-1]):
+                info["uf"] = parts[-1]
+                info["cidade"] = parts[-2]
+                info["endereco"] = parts[0]
             else:
                 m_uf = re.search(r"[-/,\s]+([A-Z]{2})\s*$", addr_clean)
                 if m_uf:
