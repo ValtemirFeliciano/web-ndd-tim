@@ -196,12 +196,23 @@ def extract_carimbo_from_doc(doc) -> dict:
             elif len(lines) == 1:
                 info["site_id_detentor"] = lines[0]
 
-        if re.search(r"(RUA|AV\.?|RODOVIA|ESTRADA|BR-\d+|MS-\d+|TRAVESSA)", t, re.I) and " - " in t and "endereco" not in info:
+        m_cep = re.search(r"CEP[:\s]*(\d{2}\.?\d{3}-?\d{3})", t, re.I)
+        if m_cep and "cep" not in info:
+            info["cep"] = m_cep.group(1).replace(".", "")
+
+        looks_like_addr = bool(
+            re.search(
+                r"(RUA|AV\.?|AVENIDA|RODOVIA|ROD\.?|ESTRADA|EST\.?|TRAVESSA|ALAMEDA|FAZENDA|S[IÍ]TIO|CH[ÁA]CARA|GLEBA|LOTE|ZONA\s+RURAL|KM\s*\d|\b(?:BR|SP|MG|MS|PR|SC|RS|RJ|BA|GO|MT|PA|AC)-\d{2,3}\b)",
+                t,
+                re.I,
+            )
+            or re.search(r"[-/]\s*[A-Z]{2}\b", t)
+        )
+        # Evita pegar nota de rodapé de direitos autorais
+        is_boilerplate = bool(re.search(r"(entrega\s+a\s+terceiros|proibidos|patentes|FORMATO\s+A3)", t, re.I))
+        if looks_like_addr and not is_boilerplate and "endereco" not in info:
             addr = re.sub(r"\s+", " ", t.replace("\n", " "))
             info["endereco_raw"] = addr
-            m_cep = re.search(r"CEP[:\s]*(\d{2}\.?\d{3}-?\d{3})", addr, re.I)
-            if m_cep:
-                info["cep"] = m_cep.group(1).replace(".", "")
             addr_clean = re.sub(r"[-,\s]*CEP[:\s]*\d{2}\.?\d{3}-?\d{3}", "", addr, flags=re.I).strip()
             parts = [p.strip() for p in addr_clean.split(" - ") if p.strip()]
             if len(parts) >= 4 and re.fullmatch(r"[A-Z]{2}", parts[-1]):
@@ -210,6 +221,9 @@ def extract_carimbo_from_doc(doc) -> dict:
                 info["bairro"] = parts[-3]
                 info["endereco"] = " - ".join(parts[:-3])
             else:
+                m_uf = re.search(r"[-/,\s]+([A-Z]{2})\s*$", addr_clean)
+                if m_uf:
+                    info["uf"] = m_uf.group(1)
                 info["endereco"] = addr_clean
     return info
 
@@ -370,6 +384,8 @@ def process_pdf_vetorial(pdf_path: str) -> dict:
 
 
 def main():
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8")
     parser = argparse.ArgumentParser()
     parser.add_argument("--dwg", help="Caminho do arquivo .dwg")
     parser.add_argument("--pdf", help="Caminho do arquivo .pdf")

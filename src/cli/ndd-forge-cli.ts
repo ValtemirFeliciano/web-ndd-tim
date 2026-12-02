@@ -120,7 +120,11 @@ async function main() {
           const pyArgs = [scriptPy, "--tipo", tipo];
           if (dwg) pyArgs.push("--dwg", dwg);
           if (pdf && existsSync(pdf)) pyArgs.push("--pdf", pdf);
-          const proc = spawnSync("python", pyArgs, { encoding: "utf-8", maxBuffer: 20 * 1024 * 1024 });
+          const proc = spawnSync("python", pyArgs, {
+            encoding: "utf-8",
+            maxBuffer: 20 * 1024 * 1024,
+            env: { ...process.env, PYTHONIOENCODING: "utf-8", PYTHONUTF8: "1" },
+          });
           const lastLine = (proc.stdout || "").trim().split(/\r?\n/).pop() || "";
           if (proc.status === 0 && lastLine.startsWith("{")) {
             try { hibridoRes = JSON.parse(lastLine); } catch { /* fallback para PDF */ }
